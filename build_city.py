@@ -26,10 +26,11 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from pathlib import Path
 
-# ツール本体と相談フォームは、詳細ページに**丸ごと**置く（2026-09-15 本人判断）。
-# 一覧ページ（index）は従来どおり入口バナー。**1ページにツールは1つまで。**
+# 相談フォームは詳細ページに丸ごと置く。費用の道具は、詳細ページからは外して /cost/ へ送る
+# （2026-12-19 本人判断。9/15 は丸ごと置くと決めていた）。一覧ページ（index）には道具を置く。**1ページにツールは1つまで。**
 # バナーと本体を同じページに置くと id が重なって、どちらかが黙って動かなくなる。
 import consult_form
 import cost_tool
@@ -165,22 +166,78 @@ FOOT_T = CTA_HOUSING + """
 # 元データは works.json（実績_Web掲載用_確定版_20260919.xlsx。所在地・完工年月はすべて自社の工事台帳から確定したもの）。
 # 載せるのは 完工年月・用途・物件名 だけ（ご下命先・請負金額・数量は載せない＝2026-09-19 の決定）。
 WORKS = json.loads((HERE / "works.json").read_text(encoding="utf-8"))["works"]
-def works_section(code: str, name: str) -> str:
-    ws = [w for w in WORKS if w["code"] == code]
-    if not ws:
-        return ""
-    ws.sort(key=lambda w: w["ym"], reverse=True)
-    rows = "".join(f'<tr><td>{w["ym"]}</td><td>{w["use"]}</td><td>{w["name"]}</td></tr>' for w in ws)
+def _works_table(ws: list, with_city: bool) -> str:
+    th = "<th>所在地</th>" if with_city else ""
+    rows = "".join(f'<tr><td>{w["ym"]}</td>' + (f'<td>{w["city"]}</td>' if with_city else "")
+                   + f'<td>{w["use"]}</td><td>{w["name"]}</td></tr>' for w in ws)
+    return (f'<div class="tablebox"><table>\n      <thead><tr><th>完工</th>{th}<th>用途</th><th>物件名</th></tr></thead>\n'
+            f'      <tbody>{rows}</tbody>\n    </table></div>')
+
+
+def works_section(code: str, name: str, pref_name: str) -> str:
+    """当社の施工実績。この地域に無ければ、同じ都県の実績を新しい順に3件まで出す（見出しで区別する）。"""
+    ws = sorted((w for w in WORKS if w["code"] == code), key=lambda w: w["ym"], reverse=True)
+    if ws:
+        title, lede, tbl = (f"{name}での当社の施工実績", f"第一技研が{name}で手がけた外装改修・大規模修繕です（{len(ws)}件）。", _works_table(ws, False))
+    else:
+        near = sorted((w for w in WORKS if w["pref"] == pref_name), key=lambda w: w["ym"], reverse=True)[:3]
+        if not near:
+            return ""
+        title, lede, tbl = (f"{pref_name}での当社の施工実績", f"第一技研が{pref_name}で手がけた外装改修・大規模修繕から{len(near)}件です。", _works_table(near, True))
     return f'''  <section id="works">
-    <h2><span class="idx">Works</span>{name}での当社の施工実績</h2>
-    <p class="lede">株式会社第一技研が{name}で手がけた外装改修・大規模修繕です（{len(ws)}件）。</p>
-    <div class="tablebox"><table>
-      <thead><tr><th>完工</th><th>用途</th><th>物件名</th></tr></thead>
-      <tbody>{rows}</tbody>
-    </table></div>
-    <p class="colophon">出典：当社の工事台帳（完工年月・所在地）。ご下命先・請負金額は載せていません。ほかの地域の実績は<a href="{SITE_URL.rsplit('/shuzen-stats/', 1)[0]}/#works">会社サイトの施工実績</a>へ。</p>
+    <h2><span class="idx">Works</span>{title}</h2>
+    <p class="lede">{lede}</p>
+    {tbl}
+    <p class="colophon">出典：当社の工事台帳（完工年月・所在地）。ご下命先・請負金額は載せていません。ほかの実績は<a href="{SITE}/#works">会社サイトの施工実績</a>へ。</p>
   </section>
 '''
+
+
+# ── 上半分＝会社からのご案内（2026-12-19。実績・相談・工種を上に、統計と道具を下に置く）──
+# **仕事の進め方を約束する文は書かない**（2026-12-19 藤岡さん指示）。
+SITE = SITE_URL.rsplit("/shuzen-stats/", 1)[0]
+TRADE_LINKS = [
+    ("/gaisou/daikibo-shuzen/", "マンションの大規模修繕", "足場・下地・塗装・防水をまとめて"),
+    ("/gaisou/gaiheki-tosou/", "外壁塗装", "ひび割れ・浮きの補修から塗り替えまで"),
+    ("/gaisou/bousui/", "防水・雨漏り", "屋上・バルコニーの改修、雨漏りの調査"),
+    ("/gaisou/", "ビル・施設の外装改修", "オフィス・病院・学校・工場・倉庫"),
+    ("/naisou/kyouyoubu/", "共用部の内装", "エントランス・廊下・エレベーターホール"),
+    ("/naisou/office-genjoukaifuku/", "オフィスの原状回復", "事務所の退去・移転"),
+]
+OWNER_CSS = """
+<style>
+.own-act{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.own-act a{display:inline-block;padding:14px 24px;font-weight:700;font-size:15px;text-decoration:none;border:1px solid var(--ink);color:var(--ink);background:var(--surface)}
+.own-act a.go{background:var(--shu);border-color:var(--shu);color:#fff}
+.own-act a:hover{opacity:.86}
+.trades{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.trades a{display:block;height:100%;padding:14px 18px;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-left:4px solid var(--shu)}
+.trades a:hover{background:var(--sunk)}
+.trades b{display:block;font-size:15.5px}
+.trades span{font-size:12.5px;color:var(--ink2)}
+.statband{margin-top:72px;padding-top:26px;border-top:3px solid var(--ink)}
+.statband h2{border:0;padding:0;font-size:27px}
+@media (max-width:640px){.own-act a{width:100%;text-align:center}.trades{grid-template-columns:1fr}}
+</style>"""
+OPEN_FORM_JS = """  <script>
+  // 上の「相談する」を押したら、閉じてあるフォームを開いてから移る
+  (function(){
+    function open(){ var d = document.querySelector('#consult details'); if (d) d.open = true; }
+    [].forEach.call(document.querySelectorAll('a[href="#consult"]'), function(a){ a.addEventListener('click', open); });
+    if (location.hash === '#consult') open();
+  })();
+  </script>
+"""
+
+
+def trades_section(name: str) -> str:
+    li = "".join(f'<li><a href="{SITE}{u}"><b>{t}</b><span>{d}</span></a></li>' for u, t, d in TRADE_LINKS)
+    return f'''  <section id="trades">
+    <h2><span class="idx">Service</span>{name}でお引き受けしている工事</h2>
+    <ul class="trades">{li}</ul>
+  </section>
+'''
+
 
 def build(basis: dict) -> int:
     city = basis["city"]
@@ -213,7 +270,7 @@ def build(basis: dict) -> int:
     written = []
     # description に出す戸あたり工事金額。**バナーと同じ関数から読むこと。**
     cost_med, cost_month = per_unit_median(basis)
-    # ツール本体は全ページ同じ HTML。**ループの中で組み立て直さない**（179回になる）。
+    # ツール本体。使うのは一覧ページ（index）だけ（2026-12-19〜）
     tool_html = cost_tool.section(basis, cost_url=f"{SITE_URL}cost/")
 
     for code, a in areas.items():
@@ -256,37 +313,48 @@ def build(basis: dict) -> int:
                 f"{works_txt}足場から塗装・防水まで自社管理の第一技研に、このページからご相談いただけます。")
 
         h = [head(title, desc, canonical, crumb="市区町村別",
-                  extra_css=cost_tool.EXTRA_CSS + consult_form.EXTRA_CSS)]
+                  extra_css=consult_form.EXTRA_CSS + OWNER_CSS)]
         rank_html = (f'<div class="v">{r}<small>位 / {len(leaves[pre])}</small></div>'
                      f'<p>{pref_name}の市区町村のうち。{u}全体 {pref_v:,}戸 の {pshare:.1f}%。</p>'
                      if r else
                      f'<div class="v">—</div><p>区の合計にあたる行のため、順位は付けていません。'
                      f'{u}全体 {pref_v:,}戸 の {pshare:.1f}%。</p>')
 
-        h.append(f'''  <div class="srcband">
+        # 地域ごとに違う数字だけで作る一文。割合は下の「階数別」「所有の関係別」の表と同じ計算
+        fl0, tn0 = a.get("floors") or {}, a.get("tenure") or {}
+        top_k = city["floor_order"][-1]
+        facts = []
+        if sum(fl0.values()):
+            facts.append(f"{unicodedata.normalize('NFKC', top_k)}が{fl0.get(top_k, 0) / sum(fl0.values()) * 100:.0f}%")
+        if tn0.get("total"):
+            facts.append(f'分譲が{tn0["owned"] / tn0["total"] * 100:.0f}%')
+        fact_txt = f"このうち{'、'.join(facts)}です。" if facts else ""
+
+        h.append(f'''  <span class="toplabel">管理組合・オーナー様へ ／ {pref_name}</span>
+  <h1>{name}の大規模修繕・外装工事
+    <span class="sub">第一技研は、マンション・ビルの大規模修繕と外装改修を専門にする、東京・文京区の改修工事会社です。足場・下地補修・シーリング・塗装・防水から内装まで、{name}の建物のご相談を承ります。{name}には、大規模修繕の2回目から3回目にあたる<strong>築{age_lo}〜{age_hi}年の共同住宅が {v:,}戸</strong>あります。{fact_txt}</span>
+  </h1>
+  <div class="own-act"><a class="go" href="#consult">調査・お見積りを相談する</a><a href="#stats">{name}の統計と費用の目安を見る</a></div>
+{works_section(code, name, pref_name)}{trades_section(name)}
+  <div class="statband" id="stats"><h2>{name}の大規模修繕統計と、費用の目安</h2></div>
+  <div class="srcband">
     <b>SOURCE ／ 出典</b>
-    <strong>このページの数値は、すべて{city["survey"]}の公表値です。</strong>
+    <strong>ここから下の統計は、すべて{city["survey"]}の公表値です。</strong>
     e-Stat の API から取得し、<strong>建築の時期の区分を合計して割合を出すところまで</strong>を行っています。
     当社が独自に調べたデータ、当社の分析・見解・将来予測は<strong>含みません</strong>。
   </div>
-
-  <span class="toplabel">公表統計 ／ {pref_name}</span>
-  <h1>{name}の大規模修繕統計
-    <span class="sub">{name}の非木造共同住宅のうち、<strong>{win[0]}〜{win[1]}年に建築されたものは {v:,}戸</strong>。{ref}年時点で築{age_lo}〜{age_hi}年、大規模修繕の2回目から3回目にあたります。</span>
-  </h1>
 
   <div class="kpis">
     <div class="kpi hi">
       <span class="k">築{age_lo}〜{age_hi}年の共同住宅</span>
       <div class="v">{v:,}<small>戸</small></div>
-      <p>1981〜2000年建築。{name}の非木造共同住宅 {total:,}戸 の {share:.1f}%。</p>
+      <p>{win[0]}〜{win[1]}年建築。{name}の非木造共同住宅 {total:,}戸 の {share:.1f}%。</p>
     </div>
     <div class="kpi">
       <span class="k">{pref_name}内の順位</span>
       {rank_html}
     </div>
   </div>
-{works_section(code, name)}{tool_html}{consult_form.form(page_url=canonical, page_title=title, region=pref_name, city=name)}
   <section>
     <h2><span class="idx">Fig.</span>{name}の非木造共同住宅（建築の時期別）</h2>
     <p class="lede">2023年10月1日時点で現存する住宅の数です。朱色の2本が、{ref}年時点で築{age_lo}〜{age_hi}年にあたります。</p>
@@ -406,10 +474,26 @@ def build(basis: dict) -> int:
             h.append('</tbody></table></div>\n    <p class="lede"><a href="index.html">'
                      '一都三県の市区町村一覧を見る →</a></p>\n  </section>\n')
 
+        # 費用の道具は載せず、専用ページへ送る（2026-12-19 藤岡さん決定。全ページ同じ道具が
+        # 載っていて、ページ同士が似る一番の原因だった）。金額は全国の値だと必ず書く。
+        h.append(f'''  <section id="cost">
+    <h2><span class="idx">Cost</span>大規模修繕の費用の目安</h2>
+    <p class="lede">国土交通省の実態調査では、大規模修繕の工事金額は<strong>全国の中央値で1戸あたり{cost_med:,.0f}万円</strong>です（2回目の工事・{cost_month}の水準に換算）。共通仮設費と消費税は含みません。{name}だけの金額ではなく、実際の金額は建物の規模・形・劣化の状況で変わります。</p>
+    <a class="cta" href="{SITE_URL}cost/">
+      <span class="k">Tool ／ 戸数から目安を出す</span>
+      <span class="n">工事金額の分布を見る</span>
+      <span class="d">戸数・階数・工事の範囲を選ぶと、実態調査の分布から金額の幅と内訳を出せます</span>
+      <span class="arrow">→</span>
+    </a>
+  </section>
+''')
+        h.append('  <div id="consult">'
+                 + consult_form.form(page_url=canonical, page_title=title, region=pref_name, city=name, with_tool=False)
+                 + '  </div>\n' + OPEN_FORM_JS)
         h.append(f'''  <div class="warn">
-    <h4>この数字が指しているもの</h4>
+    <h4>この統計の数字が指しているもの</h4>
     <ul>
-      <li><strong>見出しの戸数は、分譲と賃貸を合わせた数です。</strong>この統計表で絞り込めるのは「非木造の共同住宅」までで、賃貸マンションを含みます。持ち家かどうかの内訳は、上の「所有の関係別」に別の統計表から載せています（その表は市区までで、町村はありません）。</li>
+      <li><strong>築年数で数えた戸数は、分譲と賃貸を合わせた数です。</strong>この統計表で絞り込めるのは「非木造の共同住宅」までで、賃貸マンションを含みます。持ち家かどうかの内訳は、上の「所有の関係別」に別の統計表から載せています（その表は市区までで、町村はありません）。</li>
       <li><strong>標本調査にもとづく推計値です。</strong>全数調査ではありません。また小規模な町村は個別に公表されないため、市区町村の合計は{u}の値と一致しません（一都三県で0.1〜0.5%の差）。</li>
       <li>大規模修繕の実施周期は<strong>12〜15年程度が目安</strong>（国土交通省ガイドライン）で、築年数だけで実施時期が決まるものではありません。</li>
     </ul>

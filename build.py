@@ -657,6 +657,11 @@ def check_jsonld() -> None:
     print(f"JSON-LD    {len(blocks)} ブロック　Dataset の spatialCoverage=Place を確認")
 
 
+CORP_PAGES = ["gaisou/", "gaisou/daikibo-shuzen/", "gaisou/gaiheki-tosou/", "gaisou/bousui/",
+              "naisou/", "naisou/kyouyoubu/", "naisou/renovation/", "naisou/genjoukaifuku/",
+              "naisou/office-genjoukaifuku/", "recruit/"]
+
+
 def build_root_sitemap() -> int:
     """ホスト直下（dai1giken.co.jp/）に置く robots.txt と sitemap.xml を作る。
 
@@ -677,6 +682,9 @@ def build_root_sitemap() -> int:
     day = json.loads((HERE / "basis.json").read_text(encoding="utf-8"))["generated"].split()[0]
 
     urls = [(root, "1.0")]
+    # 会社サイト本体のページ（■daiichi-giken-web 側で作る）。**ここに無いと、毎月の ZIP を
+    # 上げたときにサイト全体の sitemap.xml から消える**（2026-12-19 に気づいた）。増やしたら足すこと。
+    urls += [(root + u, "0.9") for u in CORP_PAGES]
     # 技術コラム（企業サイト側。build_column.py が生成する）
     col = HERE / "column"
     if col.is_dir():

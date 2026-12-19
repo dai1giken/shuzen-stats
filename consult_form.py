@@ -103,7 +103,7 @@ def _boxes(items: list[str], group: str, kind: str = "checkbox") -> str:
 
 
 def form(*, page_url: str, page_title: str, region: str = "",
-         city: str = "", open_: bool = False) -> str:
+         city: str = "", open_: bool = False, with_tool: bool = True) -> str:
     """相談フォーム1枚ぶんの HTML（CSS は EXTRA_CSS を head に渡すこと）。
 
     region / city はその地域ページの初期値。入れておくと利用者が選び直す手間が減る。
@@ -117,6 +117,16 @@ def form(*, page_url: str, page_title: str, region: str = "",
 
     cfg = {"action": CONTACT_ACTION, "url": page_url, "title": page_title}
     op = " open" if open_ else ""
+    # 費用の道具が無いページ（市区町村ページ・2026-12-19〜）では「上の金額」と書かない。
+    # まとめ欄は JS が id を引くので、消さずに隠す。
+    if with_tool:
+        k, d_, go, sumst = ("お見積りをご希望の場合は、この条件のままご相談いただけます",
+            "上の金額は<strong>公表統計に戸数を掛けた数字で、お見積りではありません</strong>。実際の金額は建物の劣化状況と仕様で決まります。上で選んだ戸数と金額は、そのままご相談の本文に入ります。対応エリアは東京・神奈川・埼玉・千葉です。",
+            "この条件で相談する（このページで送信できます）→", "")
+    else:
+        k, d_, go, sumst = (f"{city or region}の建物のご相談・お見積り",
+            "決まっていることだけで大丈夫です。実際の金額は建物の劣化状況と仕様で決まります。対応エリアは東京・神奈川・埼玉・千葉です。",
+            "相談フォームを開く（このページで送信できます）→", ' style="display:none"')
     regions = "".join(
         f'<option{" selected" if r == region else ""}>{r}</option>' for r in REGIONS)
     timings = "".join(f"<option>{t}</option>" for t in TIMING)
@@ -124,13 +134,13 @@ def form(*, page_url: str, page_title: str, region: str = "",
   <div class="bizband"><b>当社のご案内</b>ここから下は株式会社第一技研からのご案内です。公表統計ではありません。</div>
   <details class="cf"{op}>
     <summary>
-      <span class="cfk">お見積りをご希望の場合は、この条件のままご相談いただけます</span>
-      <span class="cfd">上の金額は<strong>公表統計に戸数を掛けた数字で、お見積りではありません</strong>。実際の金額は建物の劣化状況と仕様で決まります。上で選んだ戸数と金額は、そのままご相談の本文に入ります。対応エリアは東京・神奈川・埼玉・千葉です。</span>
-      <span class="cfgo">この条件で相談する（このページで送信できます）→</span>
+      <span class="cfk">{k}</span>
+      <span class="cfd">{d_}</span>
+      <span class="cfgo">{go}</span>
     </summary>
     <div class="cf-in">
       <form id="contact-form" action="{CONTACT_ACTION}" method="post">
-        <div class="cf-sum"><b>ご相談に入る内容（上のツールの状態）</b><span id="cfSumV">—</span></div>
+        <div class="cf-sum"{sumst}><b>ご相談に入る内容（上のツールの状態）</b><span id="cfSumV">—</span></div>
 
         <div class="cf-row">
           <label class="cf-f"><span class="l">所在地<span class="opt">任意</span></span>
