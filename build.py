@@ -657,7 +657,7 @@ def check_jsonld() -> None:
     print(f"JSON-LD    {len(blocks)} ブロック　Dataset の spatialCoverage=Place を確認")
 
 
-CORP_PAGES = ["gaisou/", "gaisou/daikibo-shuzen/", "gaisou/gaiheki-tosou/", "gaisou/bousui/",
+CORP_PAGES = ["jisseki/", "gaisou/", "gaisou/daikibo-shuzen/", "gaisou/gaiheki-tosou/", "gaisou/bousui/",
               "naisou/", "naisou/kyouyoubu/", "naisou/renovation/", "naisou/genjoukaifuku/",
               "naisou/office-genjoukaifuku/", "recruit/"]
 
