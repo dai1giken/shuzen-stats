@@ -548,6 +548,9 @@ def main() -> None:
     # 全ページを作り終えたここで流す（2026-10-10・add_cta.py）
     from add_cta import add as add_cta
     print(f"3D入口     {add_cta()} ページに追加")
+    # 工事ページへの案内（2026-12-23・add_exit.py）。同じ理由で、毎月ここで入れ直す
+    from add_exit import add as add_exit
+    print(f"工事の案内 {add_exit()} ページに反映")
 
 
 def write_llms_txt(basis: dict, national: int, stock_metro: int) -> None:
